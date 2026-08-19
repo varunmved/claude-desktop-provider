@@ -1,0 +1,10 @@
+# Never commit saved gateway snapshots or anything resembling them.
+# Profiles normally live outside this repo (~/.claude-desktop-profiles),
+# but these rules exist as a backstop in case someone works from inside it.
+configLibrary/
+*.claude-desktop-profiles/
+.claude-desktop-profiles/
+*.env
+*.key
+*.token
+.DS_Store

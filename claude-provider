@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# claude-provider — swap Claude Desktop's third-party inference gateway target.
+#
+# How it works: Claude Desktop's Developer Mode UI ("Configure Third-Party
+# Inference") writes gateway config into a directory:
+#   ~/Library/Application Support/Claude-3p/configLibrary/
+# This script doesn't hand-write that format (it's undocumented and could
+# change between app versions). Instead it snapshots the whole directory
+# after you've configured a target via the UI once, then swaps snapshots
+# in and out on demand. Black-box, version-safe — and it never sees or
+# stores your API keys itself, since it only copies files the app already
+# wrote to your own machine. See README.md for full setup.
+#
+# Usage:
+#   claude-provider save <name>   Snapshot the currently-applied gateway config
+#   claude-provider use <name>    Restore a saved snapshot and restart the app
+#   claude-provider list          List saved snapshots
+#   claude-provider off           Clear the local gateway config entirely
+
+set -euo pipefail
+
+CONFIG_DIR="$HOME/Library/Application Support/Claude-3p/configLibrary"
+PROFILES_DIR="$HOME/.claude-desktop-profiles"
+APP_NAME="Claude"
+
+usage() {
+  cat <<EOF
+Usage:
+  claude-provider save <name>   Snapshot the currently-applied gateway config
+  claude-provider use <name>    Restore a saved snapshot and restart the app
+  claude-provider list          List saved snapshots
+  claude-provider off           Clear the local gateway config entirely
+EOF
+  exit 1
+}
+
+# Restrict profile names to safe characters — this tool writes to paths built
+# from this value, so keep it boring on purpose (no /, .., spaces, etc).
+validate_name() {
+  case "$1" in
+    ""|*[!a-zA-Z0-9_-]*)
+      echo "Invalid profile name: '$1' (use letters, numbers, - and _ only)" >&2
+      exit 1
+      ;;
+  esac
+}
+
+quit_and_relaunch() {
+  osascript -e "tell application \"$APP_NAME\" to quit" 2>/dev/null || true
+  sleep 2
+  open -a "$APP_NAME"
+}
+
+backup_current() {
+  if [ -d "$CONFIG_DIR" ]; then
+    mkdir -p "$PROFILES_DIR/.last-active-backup"
+    rm -rf "$PROFILES_DIR/.last-active-backup/configLibrary"
+    cp -R "$CONFIG_DIR" "$PROFILES_DIR/.last-active-backup/configLibrary"
+  fi
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  save)
+    name="${2:?usage: claude-provider save <name>}"
+    validate_name "$name"
+    [ -d "$CONFIG_DIR" ] || { echo "No active gateway config found at $CONFIG_DIR — configure one via the app UI first."; exit 1; }
+    mkdir -p "$PROFILES_DIR/$name"
+    rm -rf "$PROFILES_DIR/$name/configLibrary"
+    cp -R "$CONFIG_DIR" "$PROFILES_DIR/$name/configLibrary"
+    echo "Saved current gateway config as '$name'"
+    ;;
+  use)
+    name="${2:?usage: claude-provider use <name>}"
+    validate_name "$name"
+    src="$PROFILES_DIR/$name/configLibrary"
+    [ -d "$src" ] || { echo "No saved profile named '$name'. Run 'claude-provider list' to see what's saved."; exit 1; }
+    backup_current
+    rm -rf "$CONFIG_DIR"
+    cp -R "$src" "$CONFIG_DIR"
+    echo "Applied profile '$name' — restarting Claude Desktop..."
+    quit_and_relaunch
+    ;;
+  list)
+    if [ -d "$PROFILES_DIR" ]; then
+      find "$PROFILES_DIR" -maxdepth 1 -mindepth 1 -type d ! -name ".last-active-backup" -exec basename {} \;
+    else
+      echo "No saved profiles yet."
+    fi
+    ;;
+  off)
+    backup_current
+    rm -rf "$CONFIG_DIR"
+    echo "Cleared local gateway config — restarting Claude Desktop..."
+    quit_and_relaunch
+    ;;
+  *)
+    usage
+    ;;
+esac
