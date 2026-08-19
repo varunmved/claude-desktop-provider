@@ -29,6 +29,19 @@ Developer Mode settings every time.
 4. Quit Claude Desktop, then: `./claude-provider save <name>`
 5. Reconfigure the UI for the next target and repeat step 4 with a new name
 
+## Install on PATH (optional)
+
+Symlink it into a directory already on your `PATH` so you can run
+`claude-provider` from anywhere instead of `./claude-provider`:
+
+```
+ln -sf "$(pwd)/claude-provider" ~/.local/bin/claude-provider
+```
+
+`~/.local/bin` is on `PATH` by default on most setups; add it in your shell
+rc file if it isn't. Using a symlink (not a copy) means `git pull` picks up
+script updates automatically, everywhere it's invoked from.
+
 ## Usage
 
 ```
